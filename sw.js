@@ -1,5 +1,5 @@
 // Rede primeiro (para pegar atualizações), cache como reserva offline.
-const CACHE = 'cc-v6';
+const CACHE = 'cc-v7';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'gen.js', 'words.json', 'manifest.webmanifest', 'icons/icon-192.png', 'vendor/supabase.js', 'fonts/fredoka.woff2'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));

@@ -493,7 +493,7 @@ function renderHudOnly() {
     <div class="timer" id="timer" style="order:1"><span id="secs">60</span><small>seg</small></div>`;
   const left = s.bag.length;
   const $b = document.getElementById('bagcount');
-  if ($b) $b.textContent = `${left} peça${left === 1 ? '' : 's'} no saco · ${s.completed.filter(Boolean).length}/${s.words.length} palavras`;
+  if ($b) $b.textContent = `${left} peça${left === 1 ? '' : 's'} faltando · ${s.completed.filter(Boolean).length}/${s.words.length} palavras`;
 }
 
 function renderBoardOnly() {
@@ -561,7 +561,7 @@ function tick() {
   const $st = document.getElementById('status');
   if (s.finished) {
     if ($s) $s.textContent = '–';
-    if ($bar) $bar.style.width = '0%';
+    if ($bar) $bar.style.width = '100%';
     if ($st) $st.innerHTML = 'Partida encerrada';
     return;
   }
@@ -569,7 +569,8 @@ function tick() {
   const left = Math.max(0, Math.ceil(TURN_SECONDS - elapsed));
   if ($s) $s.textContent = left;
   if ($t) $t.classList.toggle('warn', left <= 10);
-  if ($bar) $bar.style.width = `${(left / TURN_SECONDS) * 100}%`;
+  // a barra enche da esquerda (vermelho) para a direita (verde) conforme o tempo passa
+  if ($bar) $bar.style.width = `${Math.max(0, 100 - (elapsed / TURN_SECONDS) * 100)}%`;
   const myTurn = s.turn === ui.me;
   if ($st) {
     $st.innerHTML = myTurn
