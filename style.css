@@ -224,15 +224,15 @@ button.link { background: none; padding: 6px; font-weight: 500; opacity: .75; fo
 @keyframes shine { to { background-position: -200% 0; } }
 
 /* ---------- Logotipo ---------- */
-.logo { display: flex; flex-direction: column; align-items: flex-start; width: max-content; margin: 18px auto 24px; --t: 40px; }
+.logo { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 18px auto 24px; --t: 44px; }
 .logo-row { display: flex; gap: 4px; }
 .logo-body { display: flex; gap: 14px; }
 .logo-col { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.logo-tag { font-size: 19px; line-height: 1.2; font-weight: 500; opacity: .9; margin-top: 10px; }
+.logo-tag { font-size: 17px; line-height: 1.2; font-weight: 500; opacity: .9; margin-top: 6px; }
 .logo-tag b { font-weight: 700; background: linear-gradient(90deg, #93c5fd, #f9a8d4); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lt {
   width: var(--t); height: var(--t); border-radius: 9px; display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 26px; color: var(--ink); transform: rotate(var(--r));
+  font-weight: 700; font-size: 28px; color: var(--ink); transform: rotate(var(--r));
   background: linear-gradient(180deg, #fffaf0, #f6e2b3);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.9), inset 0 -2px 0 rgba(0,0,0,.08), 0 4px 0 #c49a4a, 0 7px 12px rgba(0,0,0,.35);
   animation: ltdrop .6s cubic-bezier(.2,1.5,.4,1) both; animation-delay: var(--d);
@@ -240,7 +240,7 @@ button.link { background: none; padding: 6px; font-weight: 500; opacity: .75; fo
 .lt-a { background: linear-gradient(180deg, #e0ecff, #a9c8fb); box-shadow: inset 0 2px 0 rgba(255,255,255,.9), 0 4px 0 #5b8fe0, 0 7px 12px rgba(0,0,0,.35); }
 .lt-b { background: linear-gradient(180deg, #ffe4f1, #f9b3d3); box-shadow: inset 0 2px 0 rgba(255,255,255,.9), 0 4px 0 #d9649c, 0 7px 12px rgba(0,0,0,.35); }
 .lt-key { background: linear-gradient(180deg, #fff3c4, #fbbf24); box-shadow: inset 0 2px 0 rgba(255,255,255,.9), 0 4px 0 #b7791f, 0 7px 12px rgba(0,0,0,.35); }
-.lt-heart { margin-left: 6px; color: #e11d74; font-size: 24px; background: linear-gradient(180deg, #fff, #fde2ee); box-shadow: inset 0 2px 0 #fff, 0 4px 0 #e290b4, 0 7px 12px rgba(0,0,0,.35); animation: ltdrop .6s cubic-bezier(.2,1.5,.4,1) both, beat 1.6s 1.4s ease-in-out infinite; animation-delay: var(--d), 1.4s; }
+.lt-heart { margin-left: 2px; color: #e11d74; font-size: 24px; background: linear-gradient(180deg, #fff, #fde2ee); box-shadow: inset 0 2px 0 #fff, 0 4px 0 #e290b4, 0 7px 12px rgba(0,0,0,.35); animation: ltdrop .6s cubic-bezier(.2,1.5,.4,1) both, beat 1.6s 1.4s ease-in-out infinite; animation-delay: var(--d), 1.4s; }
 @keyframes ltdrop { from { opacity: 0; transform: translateY(-30px) rotate(calc(var(--r) * -3)) scale(.6); } }
 @keyframes beat { 0%, 100% { transform: rotate(var(--r)) scale(1); } 15% { transform: rotate(var(--r)) scale(1.15); } 30% { transform: rotate(var(--r)) scale(1); } 45% { transform: rotate(var(--r)) scale(1.1); } }
 

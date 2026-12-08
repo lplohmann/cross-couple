@@ -398,18 +398,18 @@ function render() {
 
 // Logotipo: COUPLE na horizontal cruzando com CROSS na vertical, no estilo do próprio jogo
 function logoHTML() {
-  const tilt = [-4, 3, -2, 4, -3, 2, -3, 3, -2, 4];
-  const top = Array.from('COUPLE').map((l, i) =>
-    `<span class="lt ${i === 0 ? 'lt-key' : i % 2 ? 'lt-a' : 'lt-b'}" style="--r:${tilt[i]}deg;--d:${i * 60}ms">${l}</span>`).join('');
-  const down = Array.from('ROSS').map((l, i) =>
-    `<span class="lt ${i % 2 ? 'lt-b' : 'lt-a'}" style="--r:${tilt[i + 6]}deg;--d:${(i + 6) * 60}ms">${l}</span>`).join('');
+  const tilt = [-4, 3, -2, 4, -3, 2, -3, 3, -2, 4, -3, 2];
+  let n = 0;
+  const row = (word, start) => Array.from(word).map((l, i) =>
+    `<span class="lt ${(i + start) % 2 ? 'lt-b' : 'lt-a'}" style="--r:${tilt[n % 12]}deg;--d:${n++ * 60}ms">${l}</span>`).join('');
+  const r1 = row('CROSS', 0);
+  const heart = `<span class="lt lt-heart" style="--r:8deg;--d:${n++ * 60}ms">♥</span>`;
+  const r2 = row('COUPLE', 1);
   return `
     <div class="logo" aria-label="Cross Couple">
-      <div class="logo-row">${top}<span class="lt lt-heart" style="--r:8deg;--d:640ms">♥</span></div>
-      <div class="logo-body">
-        <div class="logo-col">${down}</div>
-        <div class="logo-tag">palavras<br>cruzadas<br><b>a dois</b>, ao vivo</div>
-      </div>
+      <div class="logo-row">${r1}${heart}</div>
+      <div class="logo-row">${r2}</div>
+      <div class="logo-tag">palavras cruzadas <b>a dois</b>, ao vivo</div>
     </div>`;
 }
 
