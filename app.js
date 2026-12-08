@@ -393,10 +393,26 @@ function render() {
   renderHome();
 }
 
+// Logotipo: COUPLE na horizontal cruzando com CROSS na vertical, no estilo do próprio jogo
+function logoHTML() {
+  const tilt = [-4, 3, -2, 4, -3, 2, -3, 3, -2, 4];
+  const top = Array.from('COUPLE').map((l, i) =>
+    `<span class="lt ${i === 0 ? 'lt-key' : i % 2 ? 'lt-a' : 'lt-b'}" style="--r:${tilt[i]}deg;--d:${i * 60}ms">${l}</span>`).join('');
+  const down = Array.from('ROSS').map((l, i) =>
+    `<span class="lt ${i % 2 ? 'lt-b' : 'lt-a'}" style="--r:${tilt[i + 6]}deg;--d:${(i + 6) * 60}ms">${l}</span>`).join('');
+  return `
+    <div class="logo" aria-label="Cross Couple">
+      <div class="logo-row">${top}<span class="lt lt-heart" style="--r:8deg;--d:640ms">♥</span></div>
+      <div class="logo-body">
+        <div class="logo-col">${down}</div>
+        <div class="logo-tag">palavras<br>cruzadas<br><b>a dois</b>, ao vivo</div>
+      </div>
+    </div>`;
+}
+
 function renderPick() {
   $app.innerHTML = `
-    <h1>Cross <span>Couple</span></h1>
-    <p class="sub">Palavras cruzadas a dois, em tempo real</p>
+    ${logoHTML()}
     <h2 style="text-align:center">Quem é você?</h2>
     <div class="pick">
       ${[1, 2].map(p => `<button data-act="pick" data-p="${p}" style="background:${pcolor(p)}">${pname(p)}</button>`).join('')}
@@ -409,8 +425,7 @@ function renderHome() {
   ui.scoreboard.forEach(r => (sc[r.id] = r));
   const playing = ui.game && ui.game.status === 'playing';
   $app.innerHTML = `
-    <h1>Cross <span>Couple</span></h1>
-    <p class="sub">Palavras cruzadas a dois, em tempo real</p>
+    ${logoHTML()}
     <div class="stack">
       ${playing
         ? `<button class="primary" data-act="continue">Continuar partida</button>`

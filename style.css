@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Fredoka";
+  src: url("fonts/fredoka.woff2") format("woff2");
+  font-weight: 300 700;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
 :root {
   --bg1: #1e1b4b;
   --bg2: #312e81;
@@ -18,7 +25,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   -webkit-touch-callout: none;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Fredoka", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background: radial-gradient(circle at 20% 0%, var(--bg2), var(--bg1) 60%) fixed;
   color: #fff;
   overscroll-behavior: none;
@@ -96,7 +103,7 @@ button.link { background: none; padding: 6px; font-weight: 500; opacity: .75; fo
 
 .board {
   display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px;
-  width: min(100%, calc((100dvh - 330px - var(--safe-top) - var(--safe-bot)) * 8 / 12));
+  width: min(100%, calc((100dvh - 365px - var(--safe-top) - var(--safe-bot)) * 8 / 12));
   margin: 0 auto;
 }
 .cell {
@@ -215,3 +222,86 @@ button.link { background: none; padding: 6px; font-weight: 500; opacity: .75; fo
 .fx-banner .b-pts { font-size: 30px; color: #4ade80; margin-top: 6px; }
 @keyframes bannerin { from { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(-8deg); } }
 @keyframes shine { to { background-position: -200% 0; } }
+
+/* ---------- Logotipo ---------- */
+.logo { display: flex; flex-direction: column; align-items: flex-start; width: max-content; margin: 18px auto 24px; --t: 40px; }
+.logo-row { display: flex; gap: 4px; }
+.logo-body { display: flex; gap: 14px; }
+.logo-col { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.logo-tag { font-size: 19px; line-height: 1.2; font-weight: 500; opacity: .9; margin-top: 10px; }
+.logo-tag b { font-weight: 700; background: linear-gradient(90deg, #93c5fd, #f9a8d4); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lt {
+  width: var(--t); height: var(--t); border-radius: 9px; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 26px; color: var(--ink); transform: rotate(var(--r));
+  background: linear-gradient(180deg, #fffaf0, #f6e2b3);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.9), inset 0 -2px 0 rgba(0,0,0,.08), 0 4px 0 #c49a4a, 0 7px 12px rgba(0,0,0,.35);
+  animation: ltdrop .6s cubic-bezier(.2,1.5,.4,1) both; animation-delay: var(--d);
+}
+.lt-a { background: linear-gradient(180deg, #e0ecff, #a9c8fb); box-shadow: inset 0 2px 0 rgba(255,255,255,.9), 0 4px 0 #5b8fe0, 0 7px 12px rgba(0,0,0,.35); }
+.lt-b { background: linear-gradient(180deg, #ffe4f1, #f9b3d3); box-shadow: inset 0 2px 0 rgba(255,255,255,.9), 0 4px 0 #d9649c, 0 7px 12px rgba(0,0,0,.35); }
+.lt-key { background: linear-gradient(180deg, #fff3c4, #fbbf24); box-shadow: inset 0 2px 0 rgba(255,255,255,.9), 0 4px 0 #b7791f, 0 7px 12px rgba(0,0,0,.35); }
+.lt-heart { margin-left: 6px; color: #e11d74; font-size: 24px; background: linear-gradient(180deg, #fff, #fde2ee); box-shadow: inset 0 2px 0 #fff, 0 4px 0 #e290b4, 0 7px 12px rgba(0,0,0,.35); animation: ltdrop .6s cubic-bezier(.2,1.5,.4,1) both, beat 1.6s 1.4s ease-in-out infinite; animation-delay: var(--d), 1.4s; }
+@keyframes ltdrop { from { opacity: 0; transform: translateY(-30px) rotate(calc(var(--r) * -3)) scale(.6); } }
+@keyframes beat { 0%, 100% { transform: rotate(var(--r)) scale(1); } 15% { transform: rotate(var(--r)) scale(1.15); } 30% { transform: rotate(var(--r)) scale(1); } 45% { transform: rotate(var(--r)) scale(1.1); } }
+
+/* ---------- Leve tridimensionalidade ---------- */
+h2 { font-weight: 600; }
+button {
+  font-family: inherit; font-weight: 600; letter-spacing: .3px;
+  background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.1));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 0 rgba(0,0,0,.28), 0 6px 14px rgba(0,0,0,.25);
+  transition: transform .08s, box-shadow .08s;
+}
+button:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 1px 0 rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.25); }
+button.primary { background: linear-gradient(180deg, #818cf8, #8b5cf6 55%, #7c3aed); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 5px 0 #5b21b6, 0 10px 22px rgba(124,58,237,.45); }
+button.primary:active { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 2px 0 #5b21b6, 0 4px 10px rgba(124,58,237,.45); }
+button.ok { background: linear-gradient(180deg, #4ade80, #22c55e 55%, #16a34a); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 5px 0 #15803d, 0 10px 22px rgba(34,197,94,.35); text-shadow: 0 1px 0 rgba(0,0,0,.2); }
+button.ok:active { box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 2px 0 #15803d, 0 4px 10px rgba(34,197,94,.35); }
+button:disabled { box-shadow: 0 2px 0 rgba(0,0,0,.2); }
+button.link, .score-card .edit { box-shadow: none; background: none; }
+button.link:active, .score-card .edit:active { box-shadow: none; transform: none; }
+.pick button { box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 6px 0 rgba(0,0,0,.3), 0 12px 24px rgba(0,0,0,.3); }
+
+.score-card, .pchip, .timer, .history li {
+  background: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 4px 0 rgba(0,0,0,.22), 0 8px 18px rgba(0,0,0,.22);
+}
+.score-card .wins, .pchip .s, .timer { font-weight: 700; }
+.pchip.active { background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 0 rgba(0,0,0,.22), 0 0 20px -4px var(--c); }
+.timer.warn { background: linear-gradient(180deg, rgba(248,113,113,.55), rgba(220,38,38,.4)); }
+.timebar { box-shadow: inset 0 1px 2px rgba(0,0,0,.4); height: 6px; }
+
+/* bandeja do tabuleiro */
+.board {
+  gap: 4px; padding: 7px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(10,8,35,.55), rgba(10,8,35,.35));
+  box-shadow: inset 0 3px 8px rgba(0,0,0,.45), inset 0 -1px 0 rgba(255,255,255,.08), 0 1px 0 rgba(255,255,255,.1);
+}
+.cell { border-radius: 7px; font-weight: 700; }
+.cell.block { background: rgba(255,255,255,.035); box-shadow: inset 0 2px 4px rgba(0,0,0,.45); }
+.cell.empty { background: linear-gradient(180deg, #e2d6b6, #efe5c9); box-shadow: inset 0 3px 5px rgba(0,0,0,.28), inset 0 -1px 0 rgba(255,255,255,.6); }
+.cell.fixed, .cell.p1, .cell.p2, .cell.pending {
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.85), inset 0 -2px 0 rgba(0,0,0,.06), 0 3px 0 var(--edge, #c9a55a), 0 5px 7px rgba(0,0,0,.35);
+  transform: translateY(-2px);
+}
+.cell.fixed { background: linear-gradient(180deg, #fffcf2, #f5e6bf); --edge: #c9a55a; }
+.cell.p1 { background: linear-gradient(180deg, #e3eeff, #aecbfa); --edge: #5b8fe0; }
+.cell.p2 { background: linear-gradient(180deg, #ffe7f2, #f8b8d5); --edge: #d9649c; }
+.cell.pending { background: linear-gradient(180deg, #fff8dc, #fde68a); --edge: #d4a017; outline: none; color: #7c2d12; }
+.cell.done { box-shadow: inset 0 0 0 2px rgba(34,197,94,.6), inset 0 2px 0 rgba(255,255,255,.85), 0 3px 0 var(--edge, #c9a55a), 0 5px 7px rgba(0,0,0,.35); }
+.cell.ghost { background: linear-gradient(180deg, color-mix(in srgb, #efe5c9 60%, var(--c, #999)), color-mix(in srgb, #e2d6b6 60%, var(--c, #999))); }
+.cell.target { outline: 3px solid var(--gold); outline-offset: -1px; }
+
+.tile, .drag-tile {
+  font-weight: 700; border-radius: 11px;
+  background: linear-gradient(180deg, #fffaf0 0%, #fbe7b5 60%, #f2d08a 100%);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.95), inset 0 -3px 0 rgba(0,0,0,.06), 0 5px 0 #b4893b, 0 8px 14px rgba(0,0,0,.4);
+}
+.tile.sel { box-shadow: inset 0 2px 0 rgba(255,255,255,.95), 0 5px 0 #b4893b, 0 0 0 3px var(--gold), 0 14px 22px rgba(0,0,0,.45); }
+.tile.slot { background: rgba(0,0,0,.18); box-shadow: inset 0 3px 6px rgba(0,0,0,.4); }
+.rack {
+  padding: 8px 8px 12px; border-radius: 16px; margin: 12px 0 12px;
+  background: linear-gradient(180deg, rgba(120,72,20,.35), rgba(80,45,10,.45));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 4px 0 rgba(0,0,0,.25), 0 8px 18px rgba(0,0,0,.25);
+}
+.fx-float, .fx-banner, .toast { font-family: "Fredoka", sans-serif; }
