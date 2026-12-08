@@ -83,7 +83,9 @@ export function applyTurn(prev, player, placements, { timeout = false } = {}) {
   });
   const wordPts = newWords.reduce((a, i) => a + s.words[i].w.length, 0);
   const bonus = correct.length === HAND_SIZE && wrong.length === 0 ? 5 : 0;
-  const pts = correct.length - wrong.length + wordPts + bonus;
+  const raw = correct.length - wrong.length + wordPts + bonus;
+  // o placar nunca fica negativo
+  const pts = Math.max(raw, -s.scores[player]) || 0;
   s.scores[player] += pts;
 
   // reabastece a mão
@@ -92,7 +94,7 @@ export function applyTurn(prev, player, placements, { timeout = false } = {}) {
   const boardFull = s.completed.every(Boolean);
   const noTiles = !s.bag.length && !s.hands[1].length && !s.hands[2].length;
   s.last = {
-    player, turnNo: s.turnNo, correct, wrong, newWords, wordPts, bonus, pts, timeout,
+    player, turnNo: s.turnNo, correct, wrong, newWords, wordPts, bonus, pts, raw, timeout,
     at: Date.now(),
   };
   if (boardFull || noTiles) {
@@ -104,6 +106,32 @@ export function applyTurn(prev, player, placements, { timeout = false } = {}) {
     s.turnNo += 1;
     s.turnStartedAt = Date.now();
   }
+  return s;
+}
+
+export const DISCARD_COST = 5;
+
+export function canDiscard(s, player) {
+  return !s.finished && s.turn === player && s.bag.length > 0 && s.hands[player].length > 0
+    && s.scores[player] >= DISCARD_COST && s.discardedTurn !== s.turnNo;
+}
+
+// Devolve a mão ao saco e compra peças novas (custa 5 pontos). A vez continua.
+export function discardHand(prev, player, rnd = Math.random) {
+  const s = structuredClone(prev);
+  if (!canDiscard(s, player)) return null;
+  const hand = s.hands[player];
+  const n = hand.length;
+  const old = hand.map(t => t.l);
+  shuffle(s.bag, rnd);
+  const fresh = [];
+  while (fresh.length < n && s.bag.length) fresh.push(mkTile(s.bag.pop()));
+  s.bag.push(...old);
+  shuffle(s.bag, rnd);
+  s.hands[player] = fresh;
+  s.scores[player] -= DISCARD_COST;
+  s.discardedTurn = s.turnNo;
+  s.discard = { player, turnNo: s.turnNo, at: Date.now() };
   return s;
 }
 

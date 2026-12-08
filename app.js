@@ -1,5 +1,5 @@
 const { createClient } = window.supabase;
-import { newGame, applyTurn, winnerOf, HAND_SIZE, TURN_SECONDS } from './logic.js';
+import { newGame, applyTurn, winnerOf, discardHand, canDiscard, DISCARD_COST, HAND_SIZE, TURN_SECONDS } from './logic.js';
 import { COLS, ROWS } from './gen.js';
 
 const SUPABASE_URL = 'https://gedsqhsaufnmalhxbyhp.supabase.co';
@@ -25,6 +25,7 @@ const ui = {
   submitting: false,
   seenResultKey: null,
   winnerShownFor: null,
+  seenDiscardKey: null,
 };
 let dict = null;
 let channel = null;
@@ -75,6 +76,13 @@ function setGame(row) {
     ui.seenResultKey = key;
     if (!firstLoad) setTimeout(() => announce(last), 50);
   } else if (!key) ui.seenResultKey = `${row.id}:0`;
+  const dc = row.state.discard;
+  const dkey = dc ? `${row.id}:${dc.turnNo}` : null;
+  if (dkey && dkey !== ui.seenDiscardKey) {
+    const firstLoad = ui.seenDiscardKey === null && !prev;
+    ui.seenDiscardKey = dkey;
+    if (!firstLoad && dc.player !== ui.me) setTimeout(() => toast(`<div class="big">${pname(dc.player)} trocou as peças</div><span class="minus">−${DISCARD_COST} pontos</span>`), 50);
+  } else if (!dkey) ui.seenDiscardKey = `${row.id}:0`;
   if (changedTurn && row.state.turn === ui.me && !row.state.finished && prev) {
     navigator.vibrate?.([80, 60, 80]);
   }
@@ -190,6 +198,28 @@ async function submitTurn({ timeout = false, forPlayer = ui.me } = {}) {
   maybeShowWinner();
 }
 
+async function discard() {
+  if (ui.submitting || !ui.game) return;
+  const g = ui.game;
+  if (!canDiscard(g.state, ui.me)) return;
+  if (!confirm(`Descartar suas peças e receber letras novas? Custa ${DISCARD_COST} pontos. Seu tempo continua correndo.`)) return;
+  const next = discardHand(g.state, ui.me);
+  if (!next) return;
+  ui.submitting = true;
+  const { data } = await sb.from('games')
+    .update({ state: next, version: g.version + 1, updated_at: new Date().toISOString() })
+    .eq('id', g.id).eq('version', g.version).select();
+  ui.submitting = false;
+  if (!data || !data.length) return refresh();
+  ui.pending = [];
+  ui.selTile = null;
+  ui.selCell = null;
+  sendLive();
+  setGame(data[0]);
+  toast(`<div class="big">Peças trocadas</div><span class="minus">−${DISCARD_COST} pontos</span>`, 2500);
+  renderGameParts();
+}
+
 async function endGameNow() {
   if (!ui.game) return;
   if (!confirm('Encerrar a partida agora? Vence quem tiver mais pontos neste momento.')) return;
@@ -250,12 +280,14 @@ function onPointerDown(e) {
   }
   if (!tileId) return;
   const letter = s.hands[ui.me].find(t => t.id === tileId)?.l;
-  drag = { tileId, from, x0: e.clientX, y0: e.clientY, el: null, letter, moved: false, pid: e.pointerId };
+  e.preventDefault();
+  drag = { tileId, from, x0: e.clientX, y0: e.clientY, el: null, letter, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY };
 }
 function onPointerMove(e) {
   if (!drag || e.pointerId !== drag.pid) return;
   const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
-  if (!drag.moved && Math.hypot(dx, dy) > 8) {
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.moved && Math.hypot(dx, dy) > 6) {
     drag.moved = true;
     drag.el = document.createElement('div');
     drag.el.className = 'drag-tile';
@@ -266,10 +298,22 @@ function onPointerMove(e) {
     e.preventDefault();
     drag.el.style.left = e.clientX + 'px';
     drag.el.style.top = e.clientY + 'px';
-    document.querySelectorAll('.cell.target').forEach(x => x.classList.remove('target'));
-    const under = document.elementFromPoint(e.clientX, e.clientY - 30)?.closest('[data-cell]');
-    if (under && under.classList.contains('empty')) under.classList.add('target');
+    const t = dropTarget(e.clientX, e.clientY);
+    document.querySelectorAll('.cell.target').forEach(x => { if (x !== t) x.classList.remove('target'); });
+    if (t) t.classList.add('target');
   }
+}
+// Quadrado vazio mais próximo do ponto onde a peça está sendo segurada (um pouco acima do dedo)
+function dropTarget(x, y) {
+  const px = x, py = y - 34;
+  let best = null, bestD = Infinity;
+  document.querySelectorAll('#board .cell.empty').forEach(el => {
+    const r = el.getBoundingClientRect();
+    const d = Math.hypot(r.left + r.width / 2 - px, r.top + r.height / 2 - py);
+    if (d < bestD) { bestD = d; best = el; }
+  });
+  const size = document.querySelector('#board .cell')?.getBoundingClientRect().width || 40;
+  return best && bestD < size * 0.9 ? best : null;
 }
 function onPointerUp(e) {
   if (!drag || e.pointerId !== drag.pid) return;
@@ -278,20 +322,23 @@ function onPointerUp(e) {
   if (d.el) d.el.remove();
   document.querySelectorAll('.cell.target').forEach(x => x.classList.remove('target'));
   if (d.moved) {
-    const under = document.elementFromPoint(e.clientX, e.clientY - 30)?.closest('[data-cell]');
-    if (under && under.classList.contains('empty')) {
+    // no iOS o pointercancel pode vir com coordenadas zeradas: usa a última posição conhecida
+    const x = e.type === 'pointercancel' || !e.clientX ? d.x : e.clientX;
+    const y = e.type === 'pointercancel' || !e.clientY ? d.y : e.clientY;
+    const under = dropTarget(x, y);
+    if (under) {
       const [r, c] = under.dataset.cell.split(',').map(Number);
       placeTile(d.tileId, r, c);
     } else if (d.from) {
       unplace(d.from.r, d.from.c);
     }
-    suppressClick = true;
-    setTimeout(() => (suppressClick = false), 50);
+    suppressClickUntil = Date.now() + 350;
   }
 }
-let suppressClick = false;
+let suppressClickUntil = 0;
 function onClick(e) {
-  if (suppressClick) return;
+  // o clique "fantasma" que o navegador gera ao soltar um arrasto cai num elemento pai, não numa peça/quadrado
+  if (Date.now() < suppressClickUntil && !e.target.closest('[data-tile],[data-cell],[data-act]')) return;
   const act = e.target.closest('[data-act]');
   if (act) return handleAction(act.dataset.act, act);
   if (!ui.game || ui.screen !== 'game') return;
@@ -332,6 +379,7 @@ async function handleAction(act, el) {
     case 'ok': submitTurn(); break;
     case 'recall': recall(); break;
     case 'end': endGameNow(); break;
+    case 'discard': discard(); break;
   }
 }
 
@@ -476,6 +524,7 @@ function renderRack() {
   } else if (myTurn) {
     $a.innerHTML = `
       <button data-act="recall" ${ui.pending.length ? '' : 'disabled'}>Recolher</button>
+      <button data-act="discard" ${canDiscard(s, ui.me) ? '' : 'disabled'} title="Trocar peças (−${DISCARD_COST})">Trocar −${DISCARD_COST}</button>
       <button class="ok" data-act="ok">OK${ui.pending.length ? ` (${ui.pending.length})` : ' · passar'}</button>`;
   } else {
     $a.innerHTML = `<button disabled style="flex:1">Vez de ${pname(s.turn)}…</button>`;
@@ -528,6 +577,7 @@ function announce(last) {
   if (last.wrong.length) lines.push(`❌ ${last.wrong.length} errada${last.wrong.length > 1 ? 's' : ''} <span class="minus">−${last.wrong.length}</span> (volta${last.wrong.length > 1 ? 'm' : ''} para a mão)`);
   last.newWords.forEach(i => lines.push(`📖 Completou <b>${esc(s.words[i].display.toUpperCase())}</b> <span class="plus">+${s.words[i].w.length}</span>`));
   if (last.bonus) lines.push(`🌟 Usou as 6 peças certinho <span class="plus">+${last.bonus}</span>`);
+  if (last.raw !== undefined && last.raw < last.pts) lines.push('O placar não fica abaixo de zero');
   if (!last.correct.length && !last.wrong.length) lines.push(last.timeout ? '⏱️ O tempo acabou sem jogada' : 'Passou a vez');
   const sign = last.pts > 0 ? `<span class="plus">+${last.pts}</span>` : last.pts < 0 ? `<span class="minus">${last.pts}</span>` : '0';
   toast(`<div class="big">${who}: ${sign} ponto${Math.abs(last.pts) === 1 ? '' : 's'}</div>${lines.join('<br>')}`, 5000);
@@ -634,7 +684,9 @@ function stopConfetti() {
 }
 
 // ---------- Inicialização ----------
-document.addEventListener('pointerdown', onPointerDown);
+document.addEventListener('pointerdown', onPointerDown, { passive: false });
+// impede a página de rolar enquanto uma peça é arrastada (Safari)
+document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
 document.addEventListener('pointermove', onPointerMove, { passive: false });
 document.addEventListener('pointerup', onPointerUp);
 document.addEventListener('pointercancel', onPointerUp);

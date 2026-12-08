@@ -17,6 +17,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }
 body {
+  -webkit-touch-callout: none;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background: radial-gradient(circle at 20% 0%, var(--bg2), var(--bg1) 60%) fixed;
   color: #fff;
@@ -119,6 +120,7 @@ button.link { background: none; padding: 6px; font-weight: 500; opacity: .75; fo
 @keyframes wordglow { 0% { box-shadow: 0 0 0 0 var(--gold); } 50% { box-shadow: 0 0 16px 4px var(--gold); transform: scale(1.1); } 100% { box-shadow: none; } }
 .cell .badge { position: absolute; color: var(--bad); font-size: 26px; pointer-events: none; }
 
+.board, .rack { touch-action: none; }
 .rack { display: flex; gap: 6px; justify-content: center; margin: 12px 0 10px; min-height: 52px; }
 .tile, .drag-tile {
   width: 48px; height: 52px; border-radius: 10px; background: linear-gradient(180deg, #fff8e1, #f4d58d);
@@ -132,7 +134,8 @@ button.link { background: none; padding: 6px; font-weight: 500; opacity: .75; fo
 .rack.theirs .tile { background: rgba(255,255,255,.12); color: transparent; box-shadow: none; }
 .drag-tile { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -70%) scale(1.15); }
 .actions { display: flex; gap: 8px; }
-.actions .ok { flex: 2; }
+.actions .ok { flex: 1.6; }
+.actions button { padding: 14px 8px; }
 .actions button { flex: 1; }
 .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; opacity: .85; }
 

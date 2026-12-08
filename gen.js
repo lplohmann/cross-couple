@@ -11,6 +11,7 @@ function shuffle(a, rnd) {
 
 function tryBuild(keys, rnd, maxWords) {
   const g = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  const dirs = Array.from({ length: ROWS }, () => Array(COLS).fill(''));
   const placed = [];
   const used = new Set();
   const at = (r, c) => (r < 0 || c < 0 || r >= ROWS || c >= COLS ? null : g[r][c]);
@@ -25,6 +26,9 @@ function tryBuild(keys, rnd, maxWords) {
       const rr = r + dr * i, cc = c + dc * i, cur = g[rr][cc];
       if (cur !== null) {
         if (cur !== w[i]) return -1;
+        // a letra só pode ser compartilhada com uma palavra na outra direção
+        // (impede MAR / MARCA / MARCAS uma em cima da outra)
+        if (dirs[rr][cc].includes(dir)) return -1;
         cross++;
       } else {
         // vizinhos perpendiculares precisam estar vazios
@@ -37,7 +41,10 @@ function tryBuild(keys, rnd, maxWords) {
 
   function put(w, r, c, dir) {
     const dr = dir === 'V' ? 1 : 0, dc = dir === 'H' ? 1 : 0;
-    for (let i = 0; i < w.length; i++) g[r + dr * i][c + dc * i] = w[i];
+    for (let i = 0; i < w.length; i++) {
+      g[r + dr * i][c + dc * i] = w[i];
+      dirs[r + dr * i][c + dc * i] += dir;
+    }
     placed.push({ w, r, c, dir });
     used.add(w);
   }
