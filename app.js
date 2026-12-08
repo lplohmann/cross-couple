@@ -74,7 +74,10 @@ function setGame(row) {
   if (key && key !== ui.seenResultKey) {
     const firstLoad = ui.seenResultKey === null && !prev;
     ui.seenResultKey = key;
-    if (!firstLoad) setTimeout(() => announce(last), 50);
+    if (!firstLoad) {
+      ui.scoreOverride = { player: last.player, value: row.state.scores[last.player] - last.pts };
+      setTimeout(() => announce(last), 50);
+    }
   } else if (!key) ui.seenResultKey = `${row.id}:0`;
   const dc = row.state.discard;
   const dkey = dc ? `${row.id}:${dc.turnNo}` : null;
@@ -464,10 +467,10 @@ function renderHudOnly() {
   const s = ui.game.state;
   $h.innerHTML = `
     ${[1, 2].map((p, i) => `
-      <div class="pchip ${s.turn === p && !s.finished ? 'active' : ''}" style="--c:${pcolor(p)}; order:${i * 2}">
+      <div class="pchip ${s.turn === p && !s.finished ? 'active' : ''}" data-p="${p}" style="--c:${pcolor(p)}; order:${i * 2}">
         <span class="dot ${ui.online[p] ? 'on' : ''}"></span>
         <span class="n">${pname(p)}${p === ui.me ? ' (você)' : ''}</span>
-        <span class="s">${s.scores[p]}</span>
+        <span class="s">${ui.scoreOverride && ui.scoreOverride.player === p ? ui.scoreOverride.value : s.scores[p]}</span>
       </div>`).join('')}
     <div class="timer" id="timer" style="order:1"><span id="secs">60</span><small>seg</small></div>`;
   const left = s.bag.length;
@@ -569,37 +572,117 @@ function toast(html, ms = 4200) {
   toastTimer = setTimeout(() => $toast.classList.add('hidden'), ms);
 }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fxToken = 0;
+ui.fxDone = Promise.resolve();
+ui.scoreOverride = null; // { player, value } enquanto a animação conta os pontos
+
+function cellEl(r, c) { return document.querySelector(`#board [data-cell="${r},${c}"]`); }
+function cellCenter(r, c) {
+  const el = cellEl(r, c);
+  if (!el) return null;
+  const b = el.getBoundingClientRect();
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width };
+}
+function floatText(x, y, html, cls) {
+  const el = document.createElement('div');
+  el.className = `fx-float ${cls}`;
+  el.innerHTML = html;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  document.body.appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+  setTimeout(() => el.remove(), 3000);
+}
+function bumpScore(player, delta) {
+  if (!ui.scoreOverride || ui.scoreOverride.player !== player) return;
+  ui.scoreOverride.value = Math.max(0, ui.scoreOverride.value + delta);
+  const chip = document.querySelector(`.pchip[data-p="${player}"] .s`);
+  if (chip) {
+    chip.textContent = ui.scoreOverride.value;
+    chip.classList.remove('bump', 'bump-bad');
+    void chip.offsetWidth;
+    chip.classList.add(delta >= 0 ? 'bump' : 'bump-bad');
+  }
+}
+function centerBanner(html, cls, ms) {
+  const el = document.createElement('div');
+  el.className = `fx-banner ${cls || ''}`;
+  el.innerHTML = html;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), ms);
+  setTimeout(() => el.remove(), ms + 500);
+}
+
+// Mostra a apuração da rodada em sequência, no tabuleiro dos dois aparelhos
 function announce(last) {
+  const token = ++fxToken;
   const s = ui.game.state;
-  const who = last.player === ui.me ? 'Você' : pname(last.player);
-  const lines = [];
-  if (last.correct.length) lines.push(`✅ ${last.correct.length} peça${last.correct.length > 1 ? 's' : ''} certa${last.correct.length > 1 ? 's' : ''} <span class="plus">+${last.correct.length}</span>`);
-  if (last.wrong.length) lines.push(`❌ ${last.wrong.length} errada${last.wrong.length > 1 ? 's' : ''} <span class="minus">−${last.wrong.length}</span> (volta${last.wrong.length > 1 ? 'm' : ''} para a mão)`);
-  last.newWords.forEach(i => lines.push(`📖 Completou <b>${esc(s.words[i].display.toUpperCase())}</b> <span class="plus">+${s.words[i].w.length}</span>`));
-  if (last.bonus) lines.push(`🌟 Usou as 6 peças certinho <span class="plus">+${last.bonus}</span>`);
-  if (last.raw !== undefined && last.raw < last.pts) lines.push('O placar não fica abaixo de zero');
-  if (!last.correct.length && !last.wrong.length) lines.push(last.timeout ? '⏱️ O tempo acabou sem jogada' : 'Passou a vez');
-  const sign = last.pts > 0 ? `<span class="plus">+${last.pts}</span>` : last.pts < 0 ? `<span class="minus">${last.pts}</span>` : '0';
-  toast(`<div class="big">${who}: ${sign} ponto${Math.abs(last.pts) === 1 ? '' : 's'}</div>${lines.join('<br>')}`, 5000);
-  // animações no tabuleiro
-  requestAnimationFrame(() => {
-    last.correct.forEach(({ r, c }) => document.querySelector(`[data-cell="${r},${c}"]`)?.classList.add('flash-ok'));
-    last.wrong.forEach(({ r, c, l }) => {
-      const el = document.querySelector(`[data-cell="${r},${c}"]`);
-      if (!el) return;
-      el.textContent = l;
-      el.classList.add('flash-bad');
-      setTimeout(() => { if (el.classList.contains('flash-bad')) { el.textContent = ''; el.classList.remove('flash-bad'); } }, 800);
-    });
-    setTimeout(() => last.newWords.forEach(i => {
-      const w = s.words[i];
-      for (let k = 0; k < w.w.length; k++) {
-        const key = w.dir === 'H' ? `${w.r},${w.c + k}` : `${w.r + k},${w.c}`;
-        const el = document.querySelector(`[data-cell="${key}"]`);
-        if (el) setTimeout(() => el.classList.add('flash-word'), k * 70);
+  const alive = () => token === fxToken && ui.screen === 'game';
+  const p = last.player;
+  ui.scoreOverride = { player: p, value: s.scores[p] - last.pts };
+  renderHudOnly();
+  ui.fxDone = (async () => {
+    await sleep(250);
+    if (!last.correct.length && !last.wrong.length) {
+      if (alive()) centerBanner(`<div class="b-small">${p === ui.me ? 'Você' : pname(p)}</div><div>${last.timeout ? '⏱️ Tempo esgotado' : 'Passou a vez'}</div>`, 'neutral', 1100);
+      await sleep(1300);
+    }
+    // 1) cada peça certa: +1
+    for (const { r, c } of last.correct) {
+      if (!alive()) break;
+      const el = cellEl(r, c), pt = cellCenter(r, c);
+      if (el) { el.classList.remove('flash-ok'); void el.offsetWidth; el.classList.add('flash-ok'); }
+      if (pt) floatText(pt.x, pt.y, '+1', 'plus');
+      bumpScore(p, 1);
+      navigator.vibrate?.(10);
+      await sleep(330);
+    }
+    // 2) cada peça errada: −1 e a letra some
+    for (const { r, c, l } of last.wrong) {
+      if (!alive()) break;
+      const el = cellEl(r, c), pt = cellCenter(r, c);
+      if (el) {
+        el.textContent = l;
+        el.classList.add('flash-bad');
+        setTimeout(() => { if (el.isConnected && !s.board[r][c]) { el.textContent = ''; el.classList.remove('flash-bad'); } }, 750);
       }
-    }), 500);
-  });
+      if (pt) floatText(pt.x, pt.y, '−1', 'minus');
+      bumpScore(p, -1);
+      navigator.vibrate?.(40);
+      await sleep(420);
+    }
+    // 3) cada palavra completada: destaca a palavra e mostra +pontos em cima dela
+    for (const i of last.newWords) {
+      if (!alive()) break;
+      await sleep(200);
+      const w = s.words[i];
+      const cells = Array.from(w.w, (_, k) => (w.dir === 'H' ? [w.r, w.c + k] : [w.r + k, w.c]));
+      cells.forEach(([r, c], k) => setTimeout(() => {
+        const el = cellEl(r, c);
+        if (el) { el.classList.remove('flash-word'); void el.offsetWidth; el.classList.add('flash-word'); }
+      }, k * 70));
+      await sleep(cells.length * 70 + 150);
+      const a = cellCenter(...cells[0]), z = cellCenter(...cells[cells.length - 1]);
+      if (a && z) floatText((a.x + z.x) / 2, (a.y + z.y) / 2, `+${w.w.length}<small>${esc(w.display.toUpperCase())}</small>`, 'word');
+      bumpScore(p, w.w.length);
+      navigator.vibrate?.([20, 40, 20]);
+      await sleep(900);
+    }
+    // 4) bônus por usar as 6 peças
+    if (last.bonus && alive()) {
+      await sleep(150);
+      centerBanner(`<div class="b-title">BÔNUS</div><div class="b-pts">+${last.bonus} pontos</div><div class="b-small">usou as 6 peças!</div>`, 'bonus', 1700);
+      startConfetti(['#fbbf24', '#fde68a', '#ffffff', pcolor(p)], { short: true });
+      bumpScore(p, last.bonus);
+      navigator.vibrate?.([60, 40, 120]);
+      await sleep(2100);
+    }
+    if (token === fxToken) {
+      ui.scoreOverride = null;
+      renderHudOnly();
+    }
+  })();
 }
 
 // ---------- Vencedor ----------
@@ -613,7 +696,7 @@ function maybeShowWinner() {
   ui.winnerShownFor = ui.game.id;
   const s = ui.game.state;
   const w = winnerOf(s);
-  setTimeout(() => {
+  ui.fxDone.then(() => sleep(600)).then(() => {
     closeOverlay();
     const o = document.createElement('div');
     o.className = 'overlay';
@@ -637,11 +720,11 @@ function maybeShowWinner() {
     o.addEventListener('click', onClick);
     startConfetti(w ? [color, '#fbbf24', '#ffffff', '#a855f7'] : ['#fbbf24', '#3b82f6', '#ec4899', '#fff']);
     navigator.vibrate?.([100, 50, 100, 50, 300]);
-  }, 1200);
+  });
 }
 
 let confettiRAF = null;
-function startConfetti(colors) {
+function startConfetti(colors, { short = false } = {}) {
   const cv = document.getElementById('confetti');
   const ctx = cv.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
@@ -655,8 +738,8 @@ function startConfetti(colors) {
         rot: Math.random() * 6, vr: (Math.random() - .5) * .4, c: colors[i % colors.length], life: 0, heart: Math.random() < .15 });
     }
   };
-  burst(innerWidth / 2, innerHeight / 3, 160);
-  let t = 0;
+  burst(innerWidth / 2, innerHeight / 2.3, short ? 90 : 160);
+  let t = short ? 1000 : 0;
   const step = () => {
     t++;
     if (t === 30) burst(innerWidth * .2, innerHeight * .5, 80);
@@ -671,7 +754,7 @@ function startConfetti(colors) {
       ctx.restore();
     }
     for (let i = parts.length - 1; i >= 0; i--) if (parts[i].y > innerHeight + 40) parts.splice(i, 1);
-    if (parts.length || t < 240) confettiRAF = requestAnimationFrame(step);
+    if (parts.length || (!short && t < 240)) confettiRAF = requestAnimationFrame(step);
     else ctx.clearRect(0, 0, innerWidth, innerHeight);
   };
   cancelAnimationFrame(confettiRAF);
