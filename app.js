@@ -561,7 +561,7 @@ function tick() {
   const $st = document.getElementById('status');
   if (s.finished) {
     if ($s) $s.textContent = '–';
-    if ($bar) $bar.style.width = '100%';
+    if ($bar) $bar.style.width = '0%';
     if ($st) $st.innerHTML = 'Partida encerrada';
     return;
   }
@@ -569,8 +569,12 @@ function tick() {
   const left = Math.max(0, Math.ceil(TURN_SECONDS - elapsed));
   if ($s) $s.textContent = left;
   if ($t) $t.classList.toggle('warn', left <= 10);
-  // a barra enche da esquerda (vermelho) para a direita (verde) conforme o tempo passa
-  if ($bar) $bar.style.width = `${Math.max(0, 100 - (elapsed / TURN_SECONDS) * 100)}%`;
+  // a barra começa cheia e verde e vai esvaziando até ficar vermelha
+  if ($bar) {
+    const frac = Math.max(0, 1 - elapsed / TURN_SECONDS);
+    $bar.style.width = `${frac * 100}%`;
+    $bar.style.background = `hsl(${Math.round(frac * 120)}, 75%, 48%)`;
+  }
   const myTurn = s.turn === ui.me;
   if ($st) {
     $st.innerHTML = myTurn

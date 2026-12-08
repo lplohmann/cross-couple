@@ -316,9 +316,9 @@ button.link:active, .score-card .edit:active { box-shadow: none; transform: none
 .tile.deal { animation: deal .45s cubic-bezier(.2,1.5,.4,1) both; }
 @keyframes deal { from { opacity: 0; transform: translateY(40px) rotate(-20deg) scale(.5); } }
 
-/* Barra do tempo: começa vazia e vai enchendo, do vermelho ao verde */
-.timebar { position: relative; background: linear-gradient(90deg, #ef4444, #f97316 30%, #facc15 60%, #22c55e); }
-.timebar > div { position: absolute; top: 0; right: 0; height: 100%; background: #2a2766; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); transition: width .25s linear; }
+/* Barra do tempo: começa cheia e verde e esvazia até o vermelho */
+.timebar { background: rgba(0,0,0,.25); }
+.timebar > div { box-shadow: inset 0 1px 0 rgba(255,255,255,.35); transition: width .25s linear, background-color .25s linear; }
 
 /* o número do placar cresce a partir da esquerda, sem sair da caixa */
 .pchip .s { align-self: flex-start; display: inline-block; transform-origin: left center; }
