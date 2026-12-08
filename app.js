@@ -84,7 +84,10 @@ function setGame(row) {
   if (dkey && dkey !== ui.seenDiscardKey) {
     const firstLoad = ui.seenDiscardKey === null && !prev;
     ui.seenDiscardKey = dkey;
-    if (!firstLoad && dc.player !== ui.me) setTimeout(() => toast(`<div class="big">${pname(dc.player)} trocou as peças</div><span class="minus">−${DISCARD_COST} pontos</span>`), 50);
+    if (!firstLoad) {
+      ui.scoreOverride = { player: dc.player, value: row.state.scores[dc.player] + DISCARD_COST };
+      setTimeout(() => announceDiscard(dc.player), 50);
+    }
   } else if (!dkey) ui.seenDiscardKey = `${row.id}:0`;
   if (changedTurn && row.state.turn === ui.me && !row.state.finished && prev) {
     navigator.vibrate?.([80, 60, 80]);
@@ -219,8 +222,8 @@ async function discard() {
   ui.selCell = null;
   sendLive();
   setGame(data[0]);
-  toast(`<div class="big">Peças trocadas</div><span class="minus">−${DISCARD_COST} pontos</span>`, 2500);
   renderGameParts();
+  document.querySelectorAll('#rack .tile:not(.slot)').forEach((el, i) => { el.style.animationDelay = `${300 + i * 90}ms`; el.classList.add('deal'); });
 }
 
 async function endGameNow() {
@@ -627,6 +630,21 @@ function centerBanner(html, cls, ms) {
   document.body.appendChild(el);
   setTimeout(() => el.classList.add('out'), ms);
   setTimeout(() => el.remove(), ms + 500);
+}
+
+// Animação da troca de peças: banner no centro e placar descendo 5
+function announceDiscard(p) {
+  const token = ++fxToken;
+  renderHudOnly();
+  ui.fxDone = (async () => {
+    await sleep(150);
+    centerBanner(`<div class="b-icon">🔄</div><div class="b-title">TROCA</div><div class="b-pts">−${DISCARD_COST} pontos</div><div class="b-small">${p === ui.me ? 'você trocou suas peças' : `${pname(p)} trocou as peças`}</div>`, 'discard', 1600);
+    navigator.vibrate?.([80, 60, 80]);
+    await sleep(450);
+    for (let i = 0; i < DISCARD_COST; i++) { if (token !== fxToken) break; bumpScore(p, -1); await sleep(120); }
+    await sleep(1300);
+    if (token === fxToken) { ui.scoreOverride = null; renderHudOnly(); }
+  })();
 }
 
 // Mostra a apuração da rodada em sequência, no tabuleiro dos dois aparelhos
