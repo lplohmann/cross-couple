@@ -50,7 +50,7 @@ async function loadScoreboard() {
   ui.history = hist || [];
 }
 async function loadCurrentGame() {
-  const { data } = await sb.from('games').select('*').eq('status', 'playing').order('created_at', { ascending: false }).limit(1);
+  const { data } = await sb.from('games').select('*').in('status', ['waiting', 'playing']).order('created_at', { ascending: false }).limit(1);
   return data && data[0] ? data[0] : null;
 }
 async function loadDict() {
@@ -100,16 +100,26 @@ function connectRealtime() {
   channel
     .on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, ({ new: row }) => {
       if (!row || !row.id) return;
-      if (row.status === 'playing') {
-        if (!ui.game || ui.game.id === row.id || row.created_at >= ui.game.created_at) {
-          if (!ui.game || row.version >= ui.game.version || row.id !== ui.game.id) {
-            const isNew = !ui.game || ui.game.id !== row.id;
-            setGame(row);
-            if (isNew) { ui.screen = 'game'; closeOverlay(); }
-            render();
-          }
+      const same = ui.game && ui.game.id === row.id;
+      if (same && row.version < ui.game.version) return;
+      if (row.status === 'waiting' || row.status === 'playing') {
+        if (!same && ui.game && ui.game.status !== 'finished' && row.created_at < ui.game.created_at) return;
+        const wasWaiting = !same || ui.game.status === 'waiting';
+        if (!same && row.status === 'waiting') closeOverlay();
+        setGame(row);
+        if (row.status === 'playing' && wasWaiting) { ui.screen = 'game'; closeOverlay(); }
+        if (row.status === 'waiting' && row.state.host === ui.me) ui.screen = 'game';
+        render();
+      } else if (same) {
+        if (row.status === 'abandoned') {
+          const who = row.state.host;
+          ui.game = null;
+          ui.screen = 'home';
+          if (who && who !== ui.me) toast(`${pname(who)} cancelou o convite`, 2500);
+          loadScoreboard().then(render);
+          render();
+          return;
         }
-      } else if (ui.game && ui.game.id === row.id) {
         setGame(row);
         render();
         maybeShowWinner();
@@ -149,9 +159,10 @@ async function refresh() {
   const g = await loadCurrentGame();
   if (g) {
     if (!ui.game || g.id !== ui.game.id || g.version > ui.game.version) setGame(g);
-  } else if (ui.game && ui.game.status === 'playing') {
+  } else if (ui.game && (ui.game.status === 'playing' || ui.game.status === 'waiting')) {
     const { data } = await sb.from('games').select('*').eq('id', ui.game.id).single();
-    if (data) setGame(data);
+    if (data && data.status === 'abandoned') { ui.game = null; ui.screen = 'home'; }
+    else if (data) setGame(data);
   }
   render();
   maybeShowWinner();
@@ -170,11 +181,35 @@ async function startNewGame() {
   }
   const d = await loadDict();
   const state = newGame(d);
-  const { data, error } = await sb.from('games').insert({ state }).select().single();
+  state.host = ui.me;
+  const { data, error } = await sb.from('games').insert({ state, status: 'waiting' }).select().single();
   if (error) { toast('Erro ao criar partida: ' + esc(error.message)); render(); return; }
   setGame(data);
   ui.screen = 'game';
   closeOverlay();
+  render();
+}
+
+// O outro jogador aceita o convite: a partida começa agora, com o relógio zerado
+async function joinGame() {
+  const g = ui.game;
+  if (!g || g.status !== 'waiting') return;
+  const state = { ...g.state, turnStartedAt: Date.now() };
+  const { data } = await sb.from('games')
+    .update({ state, status: 'playing', version: g.version + 1, updated_at: new Date().toISOString() })
+    .eq('id', g.id).eq('version', g.version).select();
+  if (data && data.length) { setGame(data[0]); ui.screen = 'game'; render(); }
+  else refresh();
+}
+
+async function cancelWaiting() {
+  const g = ui.game;
+  if (!g || g.status !== 'waiting') { ui.screen = 'home'; return render(); }
+  await sb.from('games').update({ status: 'abandoned', version: g.version + 1, updated_at: new Date().toISOString() })
+    .eq('id', g.id).eq('version', g.version);
+  ui.game = null;
+  ui.screen = 'home';
+  await loadScoreboard();
   render();
 }
 
@@ -386,18 +421,26 @@ async function handleAction(act, el) {
     case 'recall': recall(); break;
     case 'end': endGameNow(); break;
     case 'discard': discard(); break;
+    case 'join': joinGame(); break;
+    case 'cancel-wait': cancelWaiting(); break;
   }
 }
 
 // ---------- Render ----------
 function render() {
   if (!ui.me) return renderPick();
-  if (ui.screen === 'game' && ui.game) return renderGame();
+  if (ui.screen === 'game' && ui.game) {
+    if (ui.game.status === 'waiting') {
+      if (ui.game.state.host === ui.me) return renderWaiting();
+    } else return renderGame();
+  }
   renderHome();
 }
 
 // Logotipo: COUPLE na horizontal cruzando com CROSS na vertical, no estilo do próprio jogo
+let logoShown = false;
 function logoHTML() {
+  setTimeout(() => (logoShown = true), 1500);
   const tilt = [-4, 3, -2, 4, -3, 2, -3, 3, -2, 4, -3, 2];
   let n = 0;
   const row = (word, start) => Array.from(word).map((l, i) =>
@@ -406,7 +449,7 @@ function logoHTML() {
   const heart = `<span class="lt lt-heart" style="--r:8deg;--d:${n++ * 60}ms">♥</span>`;
   const r2 = row('COUPLE', 1);
   return `
-    <div class="logo" aria-label="Cross Couple">
+    <div class="logo ${logoShown ? 'still' : ''}" aria-label="Cross Couple">
       <div class="logo-row">${r1}${heart}</div>
       <div class="logo-row">${r2}</div>
       <div class="logo-tag">palavras cruzadas <b>a dois</b>, ao vivo</div>
@@ -423,17 +466,36 @@ function renderPick() {
     <p class="footer-note">Dá para trocar os nomes depois, na tela inicial.</p>`;
 }
 
+function renderWaiting() {
+  const other = ui.me === 1 ? 2 : 1;
+  $app.innerHTML = `
+    ${logoHTML()}
+    <div class="waiting">
+      <div class="wait-dots"><span></span><span></span><span></span></div>
+      <div class="wait-title">Aguardando o outro jogador entrar na partida</div>
+      <div class="wait-sub">Peça para <b style="color:${pcolor(other)}">${pname(other)}</b> abrir o Cross Couple e tocar em <b>Entrar na partida</b>. O jogo começa assim que ${pname(other)} entrar.</div>
+      <button data-act="cancel-wait">Cancelar e voltar ao placar</button>
+    </div>`;
+}
+
 function renderHome() {
   const sc = { 1: { wins: 0, points: 0, games: 0 }, 2: { wins: 0, points: 0, games: 0 } };
   ui.scoreboard.forEach(r => (sc[r.id] = r));
   const playing = ui.game && ui.game.status === 'playing';
+  const waiting = ui.game && ui.game.status === 'waiting';
+  const host = waiting ? ui.game.state.host : null;
+  let main;
+  if (playing) main = `<button class="primary" data-act="continue">Continuar partida</button>`;
+  else if (waiting && host !== ui.me) main = `
+    <div class="invite" style="--c:${pcolor(host)}">
+      <div class="invite-t"><b style="color:${pcolor(host)}">${pname(host)}</b> está esperando você para jogar!</div>
+      <button class="primary pulse" data-act="join">Entrar na partida</button>
+    </div>`;
+  else if (waiting) main = `<button class="primary" data-act="continue">Aguardando ${pname(ui.me === 1 ? 2 : 1)}…</button>`;
+  else main = `<button class="primary" id="newgame" data-act="new">Nova partida</button>`;
   $app.innerHTML = `
     ${logoHTML()}
-    <div class="stack">
-      ${playing
-        ? `<button class="primary" data-act="continue">Continuar partida</button>`
-        : `<button class="primary" id="newgame" data-act="new">Nova partida</button>`}
-    </div>
+    <div class="stack">${main}</div>
     <h2>Placar geral</h2>
     <div class="score-cards">
       ${[1, 2].map(p => `
@@ -554,6 +616,7 @@ function renderRack() {
 
 function tick() {
   if (!ui.game || ui.screen !== 'game') return;
+  if (ui.game.status !== 'playing') return;
   const s = ui.game.state;
   const $s = document.getElementById('secs');
   const $t = document.getElementById('timer');
@@ -820,7 +883,7 @@ async function init() {
     await loadPlayers();
     await loadScoreboard();
     const g = await loadCurrentGame();
-    if (g) { setGame(g); ui.screen = 'game'; }
+    if (g) { setGame(g); ui.screen = g.status === 'playing' || g.state.host === ui.me ? 'game' : 'home'; }
     if (ui.me) connectRealtime();
     render();
     tickTimer = setInterval(tick, 250);
