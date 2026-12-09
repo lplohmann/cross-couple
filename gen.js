@@ -102,21 +102,36 @@ export function generateBoard(dict, rnd = Math.random, minW = 18, maxW = 24) {
   shuffle(cells, rnd);
   const nReveal = Math.round(cells.length * 0.3);
   for (let i = 0; i < nReveal; i++) revealed[cells[i][0]][cells[i][1]] = true;
-  for (const p of words) {
-    const dr = p.dir === 'V' ? 1 : 0, dc = p.dir === 'H' ? 1 : 0;
-    let any = false;
-    for (let i = 0; i < p.w.length; i++) if (revealed[p.r + dr * i][p.c + dc * i]) any = true;
-    if (!any) {
-      const i = Math.floor(rnd() * p.w.length);
-      revealed[p.r + dr * i][p.c + dc * i] = true;
+  // Ajusta até valer para TODAS as palavras ao mesmo tempo: cada uma com pelo menos
+  // 1 letra visível e nenhuma já completa. (Antes o ajuste de uma palavra podia
+  // completar outra que já tinha sido verificada, como aconteceu com ECO.)
+  const cellsOf = p => Array.from(p.w, (_, i) => (p.dir === 'V' ? [p.r + i, p.c] : [p.r, p.c + i]));
+  const wordsAt = new Map();
+  words.forEach(p => cellsOf(p).forEach(([r, c]) => {
+    const k = r * COLS + c;
+    if (!wordsAt.has(k)) wordsAt.set(k, []);
+    wordsAt.get(k).push(p);
+  }));
+  const shown = p => cellsOf(p).filter(([r, c]) => revealed[r][c]).length;
+  for (let pass = 0; pass < 50; pass++) {
+    let changed = false;
+    for (const p of words) {
+      const cs = cellsOf(p), n = shown(p);
+      if (n === 0) {
+        // revela uma letra que não complete nenhuma palavra que cruza
+        const ok = cs.filter(([r, c]) => (wordsAt.get(r * COLS + c) || []).every(q => q === p || shown(q) < q.w.length - 1));
+        const pick = (ok.length ? ok : cs)[Math.floor(rnd() * (ok.length ? ok.length : cs.length))];
+        revealed[pick[0]][pick[1]] = true;
+        changed = true;
+      } else if (n === cs.length) {
+        // esconde uma letra que não deixe uma palavra que cruza sem nenhuma letra visível
+        const ok = cs.filter(([r, c]) => (wordsAt.get(r * COLS + c) || []).every(q => q === p || shown(q) > 1));
+        const pick = (ok.length ? ok : cs)[Math.floor(rnd() * (ok.length ? ok.length : cs.length))];
+        revealed[pick[0]][pick[1]] = false;
+        changed = true;
+      }
     }
-    // nenhuma palavra começa completa
-    let all = true;
-    for (let i = 0; i < p.w.length; i++) if (!revealed[p.r + dr * i][p.c + dc * i]) all = false;
-    if (all) {
-      const i = Math.floor(rnd() * p.w.length);
-      revealed[p.r + dr * i][p.c + dc * i] = false;
-    }
+    if (!changed) break;
   }
   return { solution, words, revealed };
 }

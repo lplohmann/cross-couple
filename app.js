@@ -1,5 +1,5 @@
 const { createClient } = window.supabase;
-import { newGame, applyTurn, winnerOf, discardHand, canDiscard, DISCARD_COST, HAND_SIZE, TURN_SECONDS } from './logic.js';
+import { newGame, applyTurn, winnerOf, discardHand, canDiscard, mustPlay, LAST_TILE_PENALTY, DISCARD_COST, HAND_SIZE, TURN_SECONDS } from './logic.js';
 import { COLS, ROWS } from './gen.js';
 
 const SUPABASE_URL = 'https://gedsqhsaufnmalhxbyhp.supabase.co';
@@ -219,6 +219,7 @@ async function submitTurn({ timeout = false, forPlayer = ui.me } = {}) {
   if (g.state.finished || g.state.turn !== forPlayer) return;
   ui.submitting = true;
   const placements = forPlayer === ui.me ? ui.pending.slice() : [];
+  if (!timeout && forPlayer === ui.me && !placements.length && mustPlay(g.state, ui.me)) { ui.submitting = false; return; }
   const next = applyTurn(g.state, forPlayer, placements, { timeout });
   const status = next.finished ? 'finished' : 'playing';
   const { data, error } = await sb.from('games')
@@ -608,7 +609,7 @@ function renderRack() {
     $a.innerHTML = `
       <button data-act="recall" ${ui.pending.length ? '' : 'disabled'}>Recolher</button>
       <button data-act="discard" ${canDiscard(s, ui.me) ? '' : 'disabled'} title="Trocar peças (−${DISCARD_COST})">Trocar −${DISCARD_COST}</button>
-      <button class="ok" data-act="ok">OK${ui.pending.length ? ` (${ui.pending.length})` : ' · passar'}</button>`;
+      <button class="ok" data-act="ok" ${mustPlay(s, ui.me) && !ui.pending.length ? 'disabled' : ''}>OK${ui.pending.length ? ` (${ui.pending.length})` : mustPlay(s, ui.me) ? '' : ' · passar'}</button>`;
   } else {
     $a.innerHTML = `<button disabled style="flex:1">Vez de ${pname(s.turn)}…</button>`;
   }
@@ -641,7 +642,8 @@ function tick() {
   const myTurn = s.turn === ui.me;
   if ($st) {
     $st.innerHTML = myTurn
-      ? (ui.pending.length ? `Coloque suas peças e toque em <b>OK</b>` : `<b>Sua vez!</b> Toque numa peça e depois num quadrado (ou arraste)`)
+      ? (mustPlay(s, ui.me) && !ui.pending.length ? `<b>Última peça!</b> Você precisa jogá-la. Se o tempo acabar, <b>−${LAST_TILE_PENALTY} pontos</b>`
+        : ui.pending.length ? `Coloque suas peças e toque em <b>OK</b>` : `<b>Sua vez!</b> Toque numa peça e depois num quadrado (ou arraste)`)
       : `Vez de <b style="color:${pcolor(s.turn)}">${pname(s.turn)}</b>, aguarde…`;
   }
   if (myTurn && left <= 0 && !ui.submitting) submitTurn({ timeout: true });
@@ -725,7 +727,13 @@ function announce(last) {
   renderHudOnly();
   ui.fxDone = (async () => {
     await sleep(250);
-    if (!last.correct.length && !last.wrong.length) {
+    if (last.penalty) {
+      if (alive()) centerBanner(`<div class="b-icon">⏱️</div><div class="b-title">TEMPO!</div><div class="b-pts">−${last.penalty} pontos</div><div class="b-small">${p === ui.me ? 'você não jogou' : `${pname(p)} não jogou`} a última peça</div>`, 'discard', 1700);
+      navigator.vibrate?.([120, 60, 120]);
+      await sleep(500);
+      for (let i = 0; i < last.penalty; i++) { if (!alive()) break; bumpScore(p, -1); await sleep(150); }
+      await sleep(1500);
+    } else if (!last.correct.length && !last.wrong.length) {
       if (alive()) centerBanner(`<div class="b-small">${p === ui.me ? 'Você' : pname(p)}</div><div>${last.timeout ? '⏱️ Tempo esgotado' : 'Passou a vez'}</div>`, 'neutral', 1100);
       await sleep(1300);
     }
