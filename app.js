@@ -1,5 +1,5 @@
 const { createClient } = window.supabase;
-import { newGame, applyTurn, winnerOf, discardHand, canDiscard, mustPlay, LAST_TILE_PENALTY, DISCARD_COST, HAND_SIZE, TURN_SECONDS } from './logic.js';
+import { newGame, applyTurn, winnerOf, discardHand, canDiscard, mustPlay, LAST_TILE_PENALTY, PASS_PENALTY, DISCARD_COST, HAND_SIZE, TURN_SECONDS } from './logic.js';
 import { COLS, ROWS } from './gen.js';
 
 const SUPABASE_URL = 'https://gedsqhsaufnmalhxbyhp.supabase.co';
@@ -609,7 +609,7 @@ function renderRack() {
     $a.innerHTML = `
       <button data-act="recall" ${ui.pending.length ? '' : 'disabled'}>Recolher</button>
       <button data-act="discard" ${canDiscard(s, ui.me) ? '' : 'disabled'} title="Trocar peças (−${DISCARD_COST})">Trocar −${DISCARD_COST}</button>
-      <button class="ok" data-act="ok" ${mustPlay(s, ui.me) && !ui.pending.length ? 'disabled' : ''}>OK${ui.pending.length ? ` (${ui.pending.length})` : mustPlay(s, ui.me) ? '' : ' · passar'}</button>`;
+      <button class="ok" data-act="ok" ${mustPlay(s, ui.me) && !ui.pending.length ? 'disabled' : ''}>OK${ui.pending.length ? ` (${ui.pending.length})` : mustPlay(s, ui.me) ? '' : ` · passar −${PASS_PENALTY}`}</button>`;
   } else {
     $a.innerHTML = `<button disabled style="flex:1">Vez de ${pname(s.turn)}…</button>`;
   }
@@ -728,11 +728,15 @@ function announce(last) {
   ui.fxDone = (async () => {
     await sleep(250);
     if (last.penalty) {
-      if (alive()) centerBanner(`<div class="b-icon">⏱️</div><div class="b-title">TEMPO!</div><div class="b-pts">−${last.penalty} pontos</div><div class="b-small">${p === ui.me ? 'você não jogou' : `${pname(p)} não jogou`} a última peça</div>`, 'discard', 1700);
+      const who = p === ui.me ? 'Você' : pname(p);
+      const title = last.forced || last.timeout ? 'TEMPO!' : 'PASSOU';
+      const why = last.forced ? `${p === ui.me ? 'você não jogou' : `${pname(p)} não jogou`} a última peça`
+        : last.timeout ? `${who} deixou o tempo acabar` : `${who} passou a vez`;
+      if (alive()) centerBanner(`<div class="b-icon">${last.timeout || last.forced ? '⏱️' : '⏭️'}</div><div class="b-title">${title}</div><div class="b-pts">−${last.penalty} ponto${last.penalty > 1 ? 's' : ''}</div><div class="b-small">${why}</div>`, 'discard', last.forced ? 1700 : 1300);
       navigator.vibrate?.([120, 60, 120]);
       await sleep(500);
       for (let i = 0; i < last.penalty; i++) { if (!alive()) break; bumpScore(p, -1); await sleep(150); }
-      await sleep(1500);
+      await sleep(last.forced ? 1500 : 1100);
     } else if (!last.correct.length && !last.wrong.length) {
       if (alive()) centerBanner(`<div class="b-small">${p === ui.me ? 'Você' : pname(p)}</div><div>${last.timeout ? '⏱️ Tempo esgotado' : 'Passou a vez'}</div>`, 'neutral', 1100);
       await sleep(1300);

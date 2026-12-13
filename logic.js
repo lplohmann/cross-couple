@@ -54,6 +54,7 @@ export function wordComplete(state, w) {
 // placements: [{ tileId, r, c }]
 // Regra da última peça: saco vazio e só 1 peça na mão = é obrigatório jogar.
 export const LAST_TILE_PENALTY = 3;
+export const PASS_PENALTY = 1;
 export function mustPlay(s, player) {
   return !s.finished && s.bag.length === 0 && (s.hands[player] || []).length === 1;
 }
@@ -91,7 +92,9 @@ export function applyTurn(prev, player, placements, { timeout = false } = {}) {
   const wordPts = newWords.reduce((a, i) => a + s.words[i].w.length, 0);
   const bonus = correct.length === HAND_SIZE && wrong.length === 0 ? 5 : 0;
   // não jogou a última peça (deixou o tempo acabar): perde 3 pontos
-  const penalty = forced && !correct.length && !wrong.length ? LAST_TILE_PENALTY : 0;
+  // passar a vez ou deixar o tempo acabar sem jogar: −1 (na última peça obrigatória: −3)
+  const passed = !correct.length && !wrong.length;
+  const penalty = passed ? (forced ? LAST_TILE_PENALTY : PASS_PENALTY) : 0;
   const raw = correct.length - wrong.length + wordPts + bonus - penalty;
   // o placar nunca fica negativo
   const pts = Math.max(raw, -s.scores[player]) || 0;
@@ -103,7 +106,7 @@ export function applyTurn(prev, player, placements, { timeout = false } = {}) {
   const boardFull = s.completed.every(Boolean);
   const noTiles = !s.bag.length && !s.hands[1].length && !s.hands[2].length;
   s.last = {
-    player, turnNo: s.turnNo, correct, wrong, newWords, wordPts, bonus, penalty, pts, raw, timeout,
+    player, turnNo: s.turnNo, correct, wrong, newWords, wordPts, bonus, penalty, forced, pts, raw, timeout,
     at: Date.now(),
   };
   if (boardFull || noTiles) {
