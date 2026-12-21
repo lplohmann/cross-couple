@@ -62,6 +62,7 @@ function setGame(row) {
   const prev = ui.game;
   const changedTurn = !prev || prev.id !== row.id || prev.state.turnNo !== row.state.turnNo;
   ui.game = row;
+  if (changedTurn || row.state.finished) cancelDrag();
   if (changedTurn) {
     ui.pending = [];
     ui.selTile = null;
@@ -155,16 +156,18 @@ function sendLive() {
   channel.send({ type: 'broadcast', event: 'live', payload: { gameId: ui.game.id, turnNo: ui.game.state.turnNo, list } });
 }
 
-async function refresh() {
+// force = false: só redesenha se a partida mudou (usado na sincronização periódica)
+async function refresh({ force = true } = {}) {
+  const before = ui.game;
   const g = await loadCurrentGame();
   if (g) {
     if (!ui.game || g.id !== ui.game.id || g.version > ui.game.version) setGame(g);
   } else if (ui.game && (ui.game.status === 'playing' || ui.game.status === 'waiting')) {
     const { data } = await sb.from('games').select('*').eq('id', ui.game.id).single();
     if (data && data.status === 'abandoned') { ui.game = null; ui.screen = 'home'; }
-    else if (data) setGame(data);
+    else if (data && (force || data.version !== ui.game.version)) setGame(data);
   }
-  render();
+  if (force || ui.game !== before) render();
   maybeShowWinner();
 }
 
@@ -306,13 +309,18 @@ function recall() {
 }
 
 // ---------- Interação (tocar e arrastar) ----------
-let drag = null;
-function onPointerDown(e) {
-  if (!ui.game || ui.screen !== 'game') return;
+// No iPhone o Safari às vezes para de entregar os eventos de ponteiro, ou não avisa que o dedo saiu da tela.
+// Por isso o arraste escuta ponteiro E toque: vale o que chegar primeiro, e um gesto perdido é descartado no próximo.
+// Enquanto há uma peça no dedo, tabuleiro e peças não são redesenhados: o Safari perde o gesto se o elemento tocado sai da tela.
+let drag = null; // { tileId, from, letter, x0, y0, x, y, moved, el, pid (ponteiro), tid (toque) }
+let renderAfterDrag = false;
+
+function startDrag(target, x, y) {
+  if (!ui.game || ui.screen !== 'game') return false;
   const s = ui.game.state;
-  if (s.turn !== ui.me || s.finished) return;
-  const tileEl = e.target.closest('[data-tile]');
-  const cellEl = e.target.closest('[data-cell]');
+  if (s.turn !== ui.me || s.finished) return false;
+  const tileEl = target.closest('[data-tile]');
+  const cellEl = target.closest('[data-cell]');
   let tileId = null, from = null;
   if (tileEl && !tileEl.classList.contains('used')) tileId = tileEl.dataset.tile;
   else if (cellEl && cellEl.classList.contains('pending')) {
@@ -320,30 +328,108 @@ function onPointerDown(e) {
     const p = ui.pending.find(p => p.r === r && p.c === c);
     if (p) { tileId = p.tileId; from = { r, c }; }
   }
-  if (!tileId) return;
+  if (!tileId) return false;
+  cancelDrag();
   const letter = s.hands[ui.me].find(t => t.id === tileId)?.l;
-  e.preventDefault();
-  drag = { tileId, from, x0: e.clientX, y0: e.clientY, el: null, letter, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY };
+  drag = { tileId, from, letter, x0: x, y0: y, x, y, moved: false, el: null, pid: null, tid: null };
+  return true;
 }
-function onPointerMove(e) {
-  if (!drag || e.pointerId !== drag.pid) return;
-  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
-  drag.x = e.clientX; drag.y = e.clientY;
-  if (!drag.moved && Math.hypot(dx, dy) > 6) {
+function moveDrag(x, y) {
+  drag.x = x; drag.y = y;
+  if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) > 6) {
     drag.moved = true;
     drag.el = document.createElement('div');
     drag.el.className = 'drag-tile';
     drag.el.textContent = drag.letter;
     document.body.appendChild(drag.el);
   }
-  if (drag.moved) {
-    e.preventDefault();
-    drag.el.style.left = e.clientX + 'px';
-    drag.el.style.top = e.clientY + 'px';
-    const t = dropTarget(e.clientX, e.clientY);
-    document.querySelectorAll('.cell.target').forEach(x => { if (x !== t) x.classList.remove('target'); });
-    if (t) t.classList.add('target');
+  if (!drag.moved) return;
+  drag.el.style.left = x + 'px';
+  drag.el.style.top = y + 'px';
+  const t = dropTarget(x, y);
+  document.querySelectorAll('.cell.target').forEach(el => { if (el !== t) el.classList.remove('target'); });
+  if (t) t.classList.add('target');
+}
+// Tira a peça do dedo e devolve o gesto que estava em andamento
+function clearDrag() {
+  const d = drag;
+  drag = null;
+  if (d.el) d.el.remove();
+  document.querySelectorAll('.cell.target').forEach(x => x.classList.remove('target'));
+  return d;
+}
+function flushRender() {
+  if (!renderAfterDrag) return;
+  renderAfterDrag = false;
+  render();
+}
+function cancelDrag() {
+  if (!drag) return;
+  clearDrag();
+  flushRender();
+}
+// Solta a peça na última posição conhecida (no iOS o cancelamento pode vir com coordenadas zeradas)
+function endDrag({ cancelled = false } = {}) {
+  const d = clearDrag();
+  if (d.moved) {
+    const under = dropTarget(d.x, d.y);
+    if (under) {
+      const [r, c] = under.dataset.cell.split(',').map(Number);
+      placeTile(d.tileId, r, c);
+    } else if (d.from) {
+      unplace(d.from.r, d.from.c);
+    }
+    suppressClickUntil = Date.now() + 350;
+  } else if (d.tid !== null && !cancelled) {
+    // toque simples: o navegador não gera clique, porque o touchstart foi cancelado
+    if (d.from) unplace(d.from.r, d.from.c);
+    else tapTile(d.tileId);
   }
+  flushRender();
+}
+
+function onPointerDown(e) {
+  // o ponteiro principal só desce de novo se o gesto anterior acabou sem aviso
+  if (drag && e.isPrimary) cancelDrag();
+  if (!startDrag(e.target, e.clientX, e.clientY)) return;
+  e.preventDefault();
+  drag.pid = e.pointerId;
+}
+function onPointerMove(e) {
+  if (!drag || e.pointerId !== drag.pid) return;
+  moveDrag(e.clientX, e.clientY);
+  if (drag.moved) e.preventDefault();
+}
+function onPointerUp(e) {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const cancelled = e.type === 'pointercancel';
+  if (!cancelled && (e.clientX || e.clientY)) moveDrag(e.clientX, e.clientY);
+  endDrag({ cancelled });
+}
+
+const touchById = (list, id) => Array.from(list).find(t => t.identifier === id);
+function onTouchStart(e) {
+  if (drag && drag.tid !== null && !touchById(e.touches, drag.tid)) cancelDrag();
+  const t = e.changedTouches[0];
+  // o pointerdown deste mesmo toque normalmente já começou o arraste
+  const mine = drag && drag.tid === null && Math.hypot(t.clientX - drag.x0, t.clientY - drag.y0) < 2;
+  if (!mine && !startDrag(e.target, t.clientX, t.clientY)) return;
+  drag.tid = t.identifier;
+  // impede os gestos do próprio iOS (toque longo, seleção, rolagem) de tomarem o toque
+  if (e.cancelable) e.preventDefault();
+}
+function onTouchMove(e) {
+  if (!drag) return;
+  if (e.cancelable) e.preventDefault();
+  const t = touchById(e.changedTouches, drag.tid);
+  if (t) moveDrag(t.clientX, t.clientY);
+}
+function onTouchEnd(e) {
+  if (!drag || drag.tid === null || touchById(e.touches, drag.tid)) return;
+  const cancelled = e.type === 'touchcancel';
+  const t = touchById(e.changedTouches, drag.tid);
+  if (t && !cancelled) moveDrag(t.clientX, t.clientY);
+  endDrag({ cancelled });
 }
 // Quadrado vazio mais próximo do ponto onde a peça está sendo segurada (um pouco acima do dedo)
 function dropTarget(x, y) {
@@ -357,27 +443,12 @@ function dropTarget(x, y) {
   const size = document.querySelector('#board .cell')?.getBoundingClientRect().width || 40;
   return best && bestD < size * 0.9 ? best : null;
 }
-function onPointerUp(e) {
-  if (!drag || e.pointerId !== drag.pid) return;
-  const d = drag;
-  drag = null;
-  if (d.el) d.el.remove();
-  document.querySelectorAll('.cell.target').forEach(x => x.classList.remove('target'));
-  if (d.moved) {
-    // no iOS o pointercancel pode vir com coordenadas zeradas: usa a última posição conhecida
-    const x = e.type === 'pointercancel' || !e.clientX ? d.x : e.clientX;
-    const y = e.type === 'pointercancel' || !e.clientY ? d.y : e.clientY;
-    const under = dropTarget(x, y);
-    if (under) {
-      const [r, c] = under.dataset.cell.split(',').map(Number);
-      placeTile(d.tileId, r, c);
-    } else if (d.from) {
-      unplace(d.from.r, d.from.c);
-    }
-    suppressClickUntil = Date.now() + 350;
-  }
-}
 let suppressClickUntil = 0;
+function tapTile(id) {
+  if (ui.selCell) return placeTile(id, ui.selCell.r, ui.selCell.c);
+  ui.selTile = ui.selTile === id ? null : id;
+  renderGameParts();
+}
 function onClick(e) {
   // o clique "fantasma" que o navegador gera ao soltar um arrasto cai num elemento pai, não numa peça/quadrado
   if (Date.now() < suppressClickUntil && !e.target.closest('[data-tile],[data-cell],[data-act]')) return;
@@ -389,10 +460,7 @@ function onClick(e) {
   const tileEl = e.target.closest('[data-tile]');
   const cellEl = e.target.closest('[data-cell]');
   if (tileEl && !tileEl.classList.contains('used')) {
-    const id = tileEl.dataset.tile;
-    if (ui.selCell) return placeTile(id, ui.selCell.r, ui.selCell.c);
-    ui.selTile = ui.selTile === id ? null : id;
-    return renderGameParts();
+    return tapTile(tileEl.dataset.tile);
   }
   if (cellEl) {
     const [r, c] = cellEl.dataset.cell.split(',').map(Number);
@@ -429,6 +497,7 @@ async function handleAction(act, el) {
 
 // ---------- Render ----------
 function render() {
+  if (drag) { renderAfterDrag = true; return; }
   if (!ui.me) return renderPick();
   if (ui.screen === 'game' && ui.game) {
     if (ui.game.status === 'waiting') {
@@ -560,6 +629,7 @@ function renderHudOnly() {
 }
 
 function renderBoardOnly() {
+  if (drag) { renderAfterDrag = true; return; }
   const $b = document.getElementById('board');
   if (!$b || !ui.game) return;
   const s = ui.game.state;
@@ -592,6 +662,7 @@ function renderBoardOnly() {
 }
 
 function renderRack() {
+  if (drag) { renderAfterDrag = true; return; }
   const $r = document.getElementById('rack');
   const $a = document.getElementById('actions');
   if (!$r || !ui.game) return;
@@ -881,14 +952,19 @@ function stopConfetti() {
 
 // ---------- Inicialização ----------
 document.addEventListener('pointerdown', onPointerDown, { passive: false });
-// impede a página de rolar enquanto uma peça é arrastada (Safari)
-document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
 document.addEventListener('pointermove', onPointerMove, { passive: false });
 document.addEventListener('pointerup', onPointerUp);
 document.addEventListener('pointercancel', onPointerUp);
+document.addEventListener('touchstart', onTouchStart, { passive: false });
+document.addEventListener('touchmove', onTouchMove, { passive: false });
+document.addEventListener('touchend', onTouchEnd);
+document.addEventListener('touchcancel', onTouchEnd);
 $app.addEventListener('click', onClick);
 $toast.addEventListener('click', () => $toast.classList.add('hidden'));
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('visibilitychange', () => { 
+  if (document.hidden) cancelDrag();
+  else refresh();
+});
 
 async function init() {
   try {
@@ -899,7 +975,7 @@ async function init() {
     if (ui.me) connectRealtime();
     render();
     tickTimer = setInterval(tick, 250);
-    setInterval(() => { if (ui.screen === 'game' && ui.game && !ui.game.state.finished) refresh(); }, 15000);
+    setInterval(() => { if (ui.screen === 'game' && ui.game && !ui.game.state.finished) refresh({ force: false }); }, 15000);
   } catch (err) {
     $app.innerHTML = `<p class="loading">Não consegui conectar. Verifique a internet e recarregue.<br><small>${esc(err.message)}</small></p>`;
   }
